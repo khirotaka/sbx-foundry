@@ -25,6 +25,7 @@ sbx-foundry/
 │   └── base-kit.yaml     # 宣言のみの mixin（provides: base-kit）
 ├── tools/
 │   ├── quint/            # Quint CLI（下の節）
+│   ├── rex/              # Rex マルチプレクサのサーバー兼 CLI（下の節）
 │   └── temurin/          # Eclipse Temurin JDK（下の節）
 └── projects/
     ├── agent-sandbox/    # kubernetes-sigs/agent-sandbox 用（下の節）
@@ -80,6 +81,31 @@ sbx create shell \
 
 - Quint 以外でも、Java が要るプロジェクトで使えるように、quint とは別の kit にしています。
 - 版を上げるときは `version`、`build`、2 つの sha256 を更新します（`curl 'https://api.adoptium.net/v3/assets/latest/21/hotspot?os=linux&image_type=jdk&architecture=aarch64'` などで取れます）。
+
+## tools/rex
+
+[Rex](https://www.superlogical.com/rex/docs/what-is-rex)（マルチプレクサ）のサーバー兼 CLI を、公式のリリース tarball から `/usr/local/bin/rex` に入れます。Rex のサーバーはシェルとプログラムを保持し、Rex for Mac などのクライアントが接続すると、切断しても続いているセッションに戻れます。
+
+```bash
+sbx create shell \
+  --kit /path/to/sbx-foundry/tools/rex \
+  --kit /path/to/sbx-foundry/base-kit \
+  --name myproj .
+```
+
+| 内容 | 仕組み |
+| --- | --- |
+| `rex` 1.0.1（`/usr/local/bin/rex`） | overlay。`install.sh --tarball` と同じ取得先から取り、release API が公開する sha256 を照合。`rex version` が固定した版と一致することをビルド時に確認 |
+| サーバー | 常駐サービスは入れない。最初の `rex` コマンドが personal server を自動起動する。`rex server start` なら自動停止しない |
+| network | 不要。サーバーは Unix ソケット（`$XDG_RUNTIME_DIR/rex`、無ければ `~/.local/state/rex/run`）だけで待ち受ける |
+
+- **つなぎ方:** base-kit の sshd を使い、クライアント側で `rex hosts add <label> ssh://agent@127.0.0.1:2222` のように登録します（ポートの固定は base-kit の節を参照）。ssh でつなぐ側は、リモートの PATH に `rex` があれば足ります。
+- **`--extra-listen` / `--allow-anonymous` は使わない:** Rex には暗号化された認証がまだなく、接続できる人は全員がサーバーアカウントの全権限を持ちます。
+- **deb ではなく tarball にした理由:** deb は `rex` ユーザーの作成、systemd unit、PAM 設定を伴い、overlay で運べません。サービスが要らない sandbox では `/usr/bin/rex` だけで足ります。
+- **版を上げるとき:** `https://blob.superlogical.com/api/releases/rex/stable` の `version`、`commit`、`rex-linux-amd64.tar.gz` と `rex-linux-arm64.tar.gz` の `sha256` をまとめて更新します。取得先 URL に commit が入るので、`version` と `commit` は必ず組で更新します。
+- glibc 版のバイナリです。Alpine などの musl の workload では動きません（公式には別の `-musl` アーカイブがあります）。
+- ライセンスは公式ドキュメントで確認できておらず、`licenses` は空です。公開前に確認します。
+- 確認済み: `shell` workload に base-kit（0.2.3）と併用して作成した microVM に、Rex から ssh でリモート接続できること。
 
 ## base-kit がすること
 
