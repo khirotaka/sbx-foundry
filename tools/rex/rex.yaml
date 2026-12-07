@@ -1,0 +1,57 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Rex
+description: Rex（マルチプレクサ）のサーバー兼 CLI を公式のリリース tarball から /usr/local/bin に入れる。
+sourceUrl: https://www.superlogical.com/rex/docs/what-is-rex
+# TODO: ライセンスは公式ドキュメントで確認できていない。確認したら SPDX 名を書く。
+licenses: []
+
+# tools/ の kit は base-kit を前提にしない（requires を書かない）。
+version: "${{ kit.args.version }}"
+
+args:
+  version:
+    default: "1.0.1"
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Rex の stable リリース（`rex version` が出す版）
+    buildArg: REX_VERSION
+  commit:
+    # 取得先 URL は download/rex/stable/<commit>/ なので、版と commit を必ず組で更新する。
+    # https://blob.superlogical.com/api/releases/rex/stable の version と commit を使う。
+    default: "fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0"
+    pattern: '^[0-9a-f]{40}$'
+    description: その版のリリース commit（release API の commit）
+    buildArg: REX_COMMIT
+  sha256LinuxAmd64:
+    default: "5edbd023e837b88cc376b547ac0c8408091930ba61cb941e5b429da1e22a19ac"
+    pattern: '^[0-9a-f]{64}$'
+    description: sha256 of rex-linux-amd64.tar.gz（release API の artifacts[].sha256）
+    buildArg: REX_SHA256_AMD64
+  sha256LinuxArm64:
+    default: "8668f9a895c444e18c6df83094e290cdb920c5ae7cbc92eb4d3e12fc10d05cea"
+    pattern: '^[0-9a-f]{64}$'
+    description: sha256 of rex-linux-arm64.tar.gz（release API の artifacts[].sha256）
+    buildArg: REX_SHA256_ARM64
+
+provides: ["rex@${{ kit.args.version }}"]
+
+# requires は書かない（意図的）。glibc 版のバイナリなので、musl（Alpine など）の
+# workload では動かない（公式には別の -musl アーカイブがある）。README に書いて済ませる。
+# network も要らない。サーバーは Unix ソケットだけで待ち受ける。
+
+capabilities:
+  - type: com.docker.sandbox/agent-context@2
+    config:
+      content: |
+        # Rex
+
+        `rex` ${{ kit.args.version }} (server and CLI) is installed at `/usr/local/bin/rex`.
+
+        - No service is installed. The first `rex` command starts a personal server
+          for this user; start one explicitly with `rex server start`.
+        - A server started automatically stops about 10 seconds after its last session
+          and connection end. One started with `rex server start` keeps running.
+        - Rex has no real authentication yet. Do not use `--extra-listen` or
+          `--allow-anonymous`; connect from a client over SSH (`ssh://user@host`).
+        - Documentation: https://www.superlogical.com/rex/docs/what-is-rex
